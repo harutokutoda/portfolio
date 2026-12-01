@@ -18,7 +18,7 @@ Nothing fancy, mostly because I wanted to actually understand what's happening u
 
 The repo is split across two branches:
 
-- `main` — the actual site: `index.html`, `style.css`, `script.js`, plus config files (`robots.txt`, `sitemap.xml`, `_headers`, etc.)
+- `main` — the actual site: `index.html`, `style.css`, `script.js`, plus config files (`robots.txt`, `sitemap.xml`, `_headers`, `llms.txt`, `.assetsignore`, etc.). `_headers` sets the security headers, including a strict Content-Security-Policy, and `.assetsignore` keeps config files out of the deployed assets.
 - `worker` — the Cloudflare Worker that handles `/api/contact` and sends the email
 
 They're deployed as two separate things on Cloudflare, so keeping them on separate branches made sense instead of mixing frontend and backend code in one folder.
@@ -28,9 +28,11 @@ They're deployed as two separate things on Cloudflare, so keeping them on separa
 Probably the most "backend-y" part of this repo. Quick rundown of how it works:
 
 1. Form submits to `/api/contact` via fetch, no page reload
-2. Cloudflare Turnstile verifies the visitor isn't a bot (checkbox, verified server-side)
-3. Worker validates the input, checks a honeypot field, sends the email through Resend
-4. One message per network per day, tracked with Cloudflare KV, so the free email tier doesn't get abused
+2. Worker checks the rate limit first (cheap, and saves a Turnstile call): one message per IP address per day (not per device, so anyone sharing a network shares the limit), tracked in Cloudflare KV. IPs are SHA-256 hashed before being used as keys, so raw IPs aren't stored
+3. Cloudflare Turnstile verifies the visitor isn't a bot (checkbox, verified server-side)
+4. Worker validates the input, checks a honeypot field, and sends the email through Resend
+
+The limit exists so the free email tier doesn't get abused. The browser also remembers the last send in `localStorage`, so repeat visitors on the same browser see the limit state straight away, but the KV check on the server is the real enforcement.
 
 ## Why this setup
 
